@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Uber Clone – Minimal</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 0; padding: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 12px; }
+    .muted { color: #666; font-size: 12px; }
+    button { padding: 8px 12px; border-radius: 8px; border: 1px solid #ccc; cursor: pointer; }
+    input { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
+    ul { padding-left: 16px; }
+    .pill { display:inline-block; padding:2px 8px; border-radius:12px; background:#f0f0f0; margin-left:6px; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>Uber Clone – Minimal Demo</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Rider</h3>
+      <div>
+        <label>Rider ID: <input id="riderId" value="rider_1"/></label>
+      </div>
+      <div style="margin-top:8px;">
+        <label>Lat: <input id="rLat" value="12.9716"/></label>
+        <label>Lng: <input id="rLng" value="77.5946"/></label>
+      </div>
+      <div style="margin-top:8px;">
+        <button id="btnJoin">Join as Rider</button>
+        <button id="btnReq">Request Ride</button>
+      </div>
+      <pre id="riderLog" style="background:#fafafa;border:1px solid #eee;padding:8px;height:200px;overflow:auto;"></pre>
+    </div>
+    <div class="card">
+      <h3>Drivers <span class="pill" id="drvCount">0</span></h3>
+      <div class="muted">Live available drivers (simulated if SIM=1)</div>
+      <ul id="driverList"></ul>
+    </div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script>
+    const socket = io('ws://localhost:8080');
+
+    const riderId = document.getElementById('riderId');
+    const rLat = document.getElementById('rLat');
+    const rLng = document.getElementById('rLng');
+    const riderLog = document.getElementById('riderLog');
+    const driverList = document.getElementById('driverList');
+    const drvCount = document.getElementById('drvCount');
+
+    function log(msg){ riderLog.textContent += `\n${new Date().toLocaleTimeString()}  ${msg}`; riderLog.scrollTop = riderLog.scrollHeight; }
+
+    document.getElementById('btnJoin').onclick = () => {
+      socket.emit('rider:hello', { id: riderId.value, lat: parseFloat(rLat.value), lng: parseFloat(rLng.value) });
+      log('Joined as rider ' + riderId.value);
+    };
+
+    document.getElementById('btnReq').onclick = () => {
+      socket.emit('rider:request', { riderId: riderId.value, lat: parseFloat(rLat.value), lng: parseFloat(rLng.value) });
+      log('Ride requested…');
+    };
+
+    const drivers = new Map();
+
+    socket.on('driver:update', (d) => {
+      drivers.set(d.id, d);
+      renderDrivers();
+    });
+
+    function renderDrivers(){
+      const arr = Array.from(drivers.values()).filter(d=>d.status==='available');
+      drvCount.textContent = arr.length;
+      driverList.innerHTML = arr.map(d=>`<li>${d.id} — ${d.lat.toFixed(4)}, ${d.lng.toFixed(4)} (⭐ ${d.rating.toFixed(1)})</li>`).join('');
+    }
+
+    socket.on('ride:no-driver', ()=> log('No driver available nearby.'));
+    socket.on('ride:assigned', (ride)=>{
+      log(`Assigned driver ${ride.driverId} | ETA ${ride.etaMin} min | ${ride.distanceKm} km`);
+    });
+    socket.on('ride:status', (ride)=>{
+      log(`Ride status: ${ride.status}`);
+    });
+  </script>
+</body>
+</html>
